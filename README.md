@@ -40,10 +40,11 @@ git commit -m "chore: bump submodules"
 
 A submodule is pinned to a commit, not a branch. **Committing inside `web/`
 does not change what this repo points at** until you `git add web` here and
-commit. Deploys are unaffected either way: pushing to `main` in `web`, `blog`
-or `app` deploys it on Cloudflare Pages, and pushing to `main` in `api`
-deploys it on FastAPI Cloud, and publishes the image the scheduled worker runs. Push a
-component before the root commit that pins it.
+commit. Deploys are unaffected either way: pushing to `main` in `web`, `blog`,
+`app` or `infra` (the docs site) deploys it on Cloudflare Pages, and pushing to
+`main` in `api` deploys it through Workers Builds, which applies the D1
+migrations and then deploys the Worker (cron triggers and queue consumer
+included). Push a component before the root commit that pins it.
 
 `status` is an Upptime repo that commits to itself every few minutes, so its
 pin here will always lag; that's expected. Bump it only when it matters.

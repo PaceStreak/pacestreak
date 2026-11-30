@@ -68,17 +68,21 @@ app.pacestreak.com    app    (live)      Cloudflare Pages, Git-connected
 api.pacestreak.com    api    (live)      Cloudflare Workers custom domain
 blog.pacestreak.com   blog   (live)      Cloudflare Pages, Git-connected
 status.pacestreak.com status (live)      GitHub Pages, DNS-only (grey cloud)
-docs.pacestreak.com   infra  (live)      Cloudflare Pages (infra/site), deployed by hand until Git-connected
+docs.pacestreak.com   infra  (live)      Cloudflare Pages (pacestreak-docs), Git-connected
 ```
 
 Full detail in `infra/TOPOLOGY.md`, `infra/RUNBOOK.md`, `infra/DECISIONS.md`.
 **Read the runbook before debugging anything infrastructural** — it documents
-eight failure modes, all of which actually happened here.
+nineteen failure modes, plus how to restore the database. Most actually
+happened here; the five newest (Brevo's daily quota, Turnstile siteverify, the
+daily request cap, the Neon backup, the docs site's CI) were written down on
+2026-11-30 before they could.
 
 ### Deployment
 
-**Push to `main` deploys.** `web`, `blog` and `app` are Git-connected Cloudflare
-Pages projects; `api` deploys through Workers Builds on push to `main`
+**Push to `main` deploys.** `web`, `blog`, `app` and `infra` (the docs site,
+project `pacestreak-docs`, root `site`) are Git-connected Cloudflare Pages
+projects; `api` deploys through Workers Builds on push to `main`
 (build `pnpm run build`, deploy `pnpm wrangler d1 migrations apply pacestreak --remote && pnpm wrangler deploy`, so migrations land first; the
 migration step was added 2026-10-21). Staging is deployed by hand: the same
 commands with `pacestreak-staging` and `--env staging`, at
@@ -90,8 +94,8 @@ to fail a PR before it reaches `main`.
 Cloudflare deployment history is readable without a token:
 
 ```bash
-cd web && npx wrangler pages deployment list --project-name=pacestreak
-# blog's project is `pacestreak-blog`
+cd web && npx wrangler pages deployment list --project-name=pacestreak-web
+# the others: `pacestreak-blog`, `pacestreak-app`, `pacestreak-docs`
 ```
 
 `wrangler` on the owner's machine is logged in with OAuth (account
@@ -177,8 +181,9 @@ forget. `infra/DECISIONS.md` has the full record.
 A proxied Cloudflare record with nothing behind it returns **522**, which reads
 to a visitor as a broken product — strictly worse than not resolving. Create the
 record by attaching a custom domain to a real deployment, never by hand in the
-DNS tab. `app` got its record from its Pages custom domain and `api` from FastAPI
-Cloud's custom-domain setup, both attached to running deployments.
+DNS tab. `app` and `docs` got their records from their Pages custom domains,
+and `api` from the Worker's `custom_domain` route in `api/wrangler.jsonc`,
+which `wrangler deploy` attached to the running Worker.
 
 ### Habits are never shown to anyone else
 
@@ -287,18 +292,32 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
    lifts all of them; `api/docs/rewrite/CUTOVER.md` lists what to change.
 2. **Staging:** Worker `pacestreak-api-staging`, D1 `pacestreak-staging`, its
    own queues and buckets, console mail, no crons.
-3. **Email: Brevo SMTP** (`MAILER=smtp`, Worker secrets `SMTP_USER` and
-   `SMTP_PASSWORD`). Free tier: **300 mails a day**, shared by sign-in codes,
-   resets, reminders, digests and error alerts. Cloudflare Email Service is
-   wired in the code (`MAILER=cloudflare`) for when the domain is onboarded.
+3. **Email: Brevo, over its SMTP relay** (`MAILER=smtp`,
+   `smtp-relay.brevo.com:587` with STARTTLS through Workers TCP sockets;
+   Worker secrets `SMTP_USER` and `SMTP_PASSWORD`). Brevo's HTTP API is also
+   wired (`MAILER=brevo`, `BREVO_API_KEY`) but not selected. Free tier: **300
+   mails a day**, shared by sign-in codes, resets, reminders, digests and
+   error alerts; sending is best-effort, so a spent quota fails silently.
+   Pending in `api` (not live as of 2026-11-30): per-account and
+   per-recipient caps and a daily reserve for sign-in codes. Cloudflare Email
+   Service is wired too (`MAILER=cloudflare`) for when the domain is onboarded
+   on Workers Paid.
 4. **Cloudflare Turnstile** guards signup, login, forgot-password,
    resend-verification and recover. Siteverify is retried once, then fails
    closed with 503.
 5. **Backups:** D1 Time Travel (7 days on Free) plus a nightly copy into Neon
-   Postgres schema `d1_backup` (`api/.github/workflows/backup.yml`, 23:30 IST).
-6. **Monitoring:** Upptime in `status/.upptimerc.yml` (`/health`,
-   `/health/worker`, TLS); the hourly `error_alerts` job emails new server
-   errors.
+   Postgres schema `d1_backup` (`api/.github/workflows/backup.yml`, 23:30 IST),
+   read through D1's query API. Pending in `api`: the workflow re-enabling
+   itself each run (GitHub disables scheduled workflows in public repos after
+   60 quiet days) and a `GET /health/backup` freshness verdict.
+6. **Monitoring:** Upptime in `status/.upptimerc.yml` (every host,
+   `/health`, `/health/ready` and `/health/worker`, staging's `/health`, TLS;
+   readiness and staging were added on 2026-11-30, on the status repo's
+   `docs/audit-2026-11` branch until merged). The hourly `error_alerts` job
+   emails the admins new crash groups from the last day: crashes the app
+   reports to `POST /v1/client-errors`, and dead-lettered queue jobs. Pending
+   in `api`: unhandled 500s and failed cron jobs recorded there too; until
+   then a server error shows only in Workers Logs.
 7. **`/privacy` names every provider** (Cloudflare, Brevo, Neon). A material
    edit bumps `terms_version` in `api/src/env.ts` (`SETTINGS.termsVersion`),
    which makes every account accept again.
@@ -315,6 +334,9 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
 5. An AI vendor for the coach features is **deferred by the user**. Don't add
    one unasked.
 6. `/privacy` and `/terms` were reviewed by an AI assistant, not a lawyer.
+7. **Confirm the Python-era hosting is gone:** the FastAPI Cloud app, the
+   Upstash database and the GHCR `api` images (`infra/OPERATING-GUIDE.md`
+   §10). Unconfirmed as of 2026-11-30.
 
 **Declined by the owner, don't re-propose:** a governing-law clause in
 `/terms`.
@@ -335,8 +357,10 @@ calendar-and-X mark (see "Visual world" above).
 - Logs: `pnpm wrangler tail` (production) or `--env staging`.
 - Database: `pnpm wrangler d1 time-travel` for restores; the Neon copy is the
   off-host fallback.
-- CI runs in `api`, `app`, `web` and `blog`; `api` CI also checks bundle size,
-  pytest-name parity and D1 query plans.
+- CI runs in `api`, `app`, `web`, `blog` and `infra`; `api` CI also checks
+  bundle size, pytest-name parity and D1 query plans, and `infra`'s weekly
+  run checks the docs site's facts against the org and `api`'s
+  `openapi.json`.
 
 ## Corrections worth carrying forward
 

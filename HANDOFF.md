@@ -1,26 +1,34 @@
-# PaceStreak: handoff (updated 2 October 2026)
+# PaceStreak: handoff (updated 30 November 2026)
 
 For the next person or coding agent working in this workspace. Read
 `AGENTS.md` first for the standing rules; this file records what was built,
-why each decision was made, and what is left. Sections 1 to 3g are a dated
-history and describe the state *at the time*; §0, §4 and §6 are current.
+why each decision was made, and what is left. Sections 1 to 3g, and the dated
+entries in §4, are history and describe the state *at the time*; §0, the
+"Production today", "Still open" and "Deliberately not done" parts of §4, and
+§6 are current. Anything that names FastAPI, Postgres, Redis, Alembic,
+Docker, `make`, the GCP VM or FastAPI Cloud describes the Python stack, which
+stopped serving on 19 October 2026.
 
 ---
 
 ## 0. State in one paragraph
 
-**Everything is live.** `www`, `blog`, `status`, `app` and `api` all answer
-on `pacestreak.com`. The API (FastAPI, ~265 routes, ~285 tests, a worker)
-runs on FastAPI Cloud's free plan (moved from a GCP VM on 11 October), with
-its worker and migrations as GitHub Actions workflows, Neon Postgres, Upstash
-Redis and Brevo SMTP. Pushing `main` deploys every component: Cloudflare Pages
-builds `web`, `blog` and `app`, and FastAPI Cloud's GitHub integration deploys
-`api`. Every
-repository is public (2026-10-02), AGPL-3.0 except `status` and `.github`
-(MIT), with histories gitleaks-scanned first. Upptime monitors every host;
-`/privacy` names every provider. What remains is housekeeping only the owner
-can do (§6). Agent instructions moved from `CLAUDE.md` to `AGENTS.md` on
-2 October.
+**Everything is live.** `www`, `blog`, `app`, `api`, `status` and `docs` all
+answer on `pacestreak.com`. The API is TypeScript (Hono, Drizzle, Zod, 272
+routes per its `openapi.json`) in one Cloudflare Worker, `pacestreak-api`, on
+the **Workers Free plan** since 19 October 2026: D1 `pacestreak` (location
+`apac`), R2, the `pacestreak-jobs` queue with a dead-letter queue, and three
+cron triggers. Mail is Brevo over its SMTP relay; Cloudflare Turnstile guards
+signup, login, forgot-password, resend-verification and recover; backups are
+D1 Time Travel (7 days) plus a nightly copy into Neon Postgres. Pushing
+`main` deploys every component: Cloudflare Pages builds `web`, `blog`, `app`
+and the docs site (`infra/site`), and Workers Builds applies D1 migrations,
+then deploys `api` (migrations first since 21 October). Staging,
+`pacestreak-api-staging`, is deployed by hand and has no crons. Every
+repository is public again since 20 October (AGPL-3.0; `status` and
+`.github` MIT). The Python service is kept on `api` branch `old`; nothing
+deploys it. What remains is owner housekeeping (§6) and fitting the Free
+plan's 50 D1 queries per invocation everywhere (§4).
 
 ---
 
@@ -349,7 +357,66 @@ XP, badges and boards; sharing a habit would conflict with the privacy rule).
 
 ## 4. What's left
 
-### Done since the sections above were written
+### Production today (checked 30 November 2026)
+
+| Piece | What runs | Notes |
+| --- | --- | --- |
+| API | Worker `pacestreak-api` on `api.pacestreak.com` (Workers custom domain) | Workers **Free**: 10 ms CPU per request, 50 D1 queries per invocation (the code budgets 45), 100,000 requests a day per account, 5 cron triggers per account. Workers Paid ($5/month) lifts them; `api/docs/rewrite/CUTOVER.md` lists the changes. |
+| Deploys | Workers Builds on push to `api` `main` | `pnpm run build`, then `pnpm wrangler d1 migrations apply pacestreak --remote && pnpm wrangler deploy`. A hand deploy is the fallback (`infra/OPERATING-GUIDE.md` §8). |
+| Staging | Worker `pacestreak-api-staging` at `pacestreak-api-staging.alzywelzy.workers.dev` | D1 `pacestreak-staging`, its own queues and buckets, console mail, no crons. Deployed by hand with `--env staging`. |
+| Scheduler | Three cron triggers plus the queue consumer, in the same Worker | `/health/worker` goes stale after 15 minutes without a tick. |
+| Mail | Brevo SMTP relay (`MAILER=smtp`) | 300 mails a day on the free plan, shared by everything; sending is best-effort, so a spent quota fails silently. |
+| Bot check | Cloudflare Turnstile | Siteverify is retried once, then fails closed with 503. |
+| Backups | D1 Time Travel, 7 days; nightly copy into Neon schema `d1_backup` | `api/.github/workflows/backup.yml`, 23:30 IST, reading D1 through its query API. Python-era data: `~/pacestreak-backups/neon-python-2026-10-19.dump`. |
+| Monitoring | Upptime (`status/.upptimerc.yml`); the hourly `error_alerts` email | The email reports new crash groups: crashes the app reports, and dead-lettered queue jobs. |
+| Docs | `docs.pacestreak.com`, Pages project `pacestreak-docs` | Built from `infra`'s Markdown; Git-connected since 21 October. |
+| Legal | `/privacy` names Cloudflare, Brevo and Neon | `terms_version` is `2026-10-20`, in `api/src/env.ts` (`SETTINGS.termsVersion`). |
+
+The blog has ninety-six posts.
+
+### Dated record since 2 October (newest first)
+
+- **30 November: documentation audit.** Every Markdown file in the root,
+  `infra`, `status` and `.github` was checked against the code and the live
+  hosts and corrected (this file's §0, §4 and §6 among them). `infra` gained
+  `docs.pacestreak.com` in its topology and five runbook entries (Brevo
+  quota, Turnstile, the daily request cap, the Neon backup, the docs site's
+  CI); the docs site's weekly workflow re-enables itself; its dependencies
+  were bumped past the open Dependabot alerts. `status` gained monitors for
+  `/health/ready` and the staging Worker's `/health`, and a `SECURITY.md`.
+  All on branches `docs/audit-2026-11`, not yet pushed. **Pending in `api` at
+  the time, not live:** unhandled 500s and failed cron jobs recorded for the
+  `error_alerts` email; per-account and per-recipient mail caps plus a daily
+  reserve for sign-in codes; scheduled workflows re-enabling themselves
+  (GitHub disables them in public repositories after 60 days without
+  activity); a `GET /health/backup` freshness verdict; challenge resolution
+  and announcements fitted to the 50-query limit.
+- **21 October: migrations before every deploy.** Workers Builds' deploy
+  command became `pnpm wrangler d1 migrations apply pacestreak --remote &&
+  pnpm wrangler deploy`; until then it was `npx wrangler deploy` and
+  migrations were applied by hand. The same day `docs.pacestreak.com` went
+  live and Git-connected, the unused `WORKER_ENV_JSON` secret was deleted
+  from `PaceStreak/api`, and the leftover `_cf-custom-hostname.api` TXT
+  record was removed.
+- **20 October: every repository public again**, at your request. They had
+  been public from 2 October and private (except `status` and `.github`)
+  from 17 October while the API was rewritten. Histories were scanned before
+  and after; nothing found. Also that day: `terms_version` `2026-10-20` for
+  the privacy policy that names Cloudflare, Brevo and Neon, and the staging
+  Worker got its own D1 database.
+- **19 October: the API moved to Cloudflare Workers, Free plan.** Decided on
+  17 October and rewritten from Python to TypeScript; you chose to try Free
+  before Paid. There were no users, so nothing was migrated: the Python-era
+  data was saved as a `pg_dump` (verified by a full restore) and the admin
+  account was created fresh, with a new `PEPPER`. You also reversed the
+  2 October "no off-host backups" decision: a nightly copy into Neon. The
+  Python code is on `api` branch `old`. Record:
+  `infra/DECISIONS.md#the-apis-hosting-revised-again-cloudflare-workers-on-the-free-plan`.
+
+### History: before the move to Workers (as written on 2 October)
+
+Kept as history. The GCP and FastAPI Cloud paragraphs describe hosting that
+no longer exists, and the commands and paths name the Python stack.
 
 - **API moved off GCP** (11 October): the e2-micro's external IPv4 was not
   free and the VM cannot reach anything without it, and the organisation
@@ -358,18 +425,18 @@ XP, badges and boards; sharing a habit would conflict with the privacy rule).
   (`app.worker --once`, every five minutes); migrations are the `Migrate`
   workflow. The `pacestreak` and `gcp-vps-lab` GCP projects were deleted and
   purge after 30 days; three `google-mpf-*` projects remain because the
-  account cannot delete them. Record in `infra/DECISIONS.md`. The sections
-  below describe the GCP setup as it was and are kept as history.
-
+  account cannot delete them. Record in `infra/DECISIONS.md`. *Superseded on
+  19 October by Workers.*
 - **API hosting** (27 September): GCP e2-micro, Neon, Upstash, GHCR, Docker
   Swarm with start-first rollouts, Cloudflare Tunnel. Record in
-  `infra/DECISIONS.md`.
+  `infra/DECISIONS.md`. *Superseded on 11 October, then 19 October.*
 - **Email**: Brevo SMTP, domain authenticated with SPF and DKIM.
 - **Turnstile** on the mailer and password endpoints (27 September).
 - **App deployed** to Cloudflare Pages with `app.pacestreak.com` attached.
 - **Upptime monitors** for `app`, `api` (`/health`) and every TLS certificate.
 - **Providers named on `/privacy`**: Google Cloud, Neon, Upstash, Brevo,
-  Cloudflare. The `web` changelog now reads as released.
+  Cloudflare (now Cloudflare, Brevo and Neon). The `web` changelog now reads
+  as released.
 - **Every repository public** (2 October), assistant attribution purged from
   every history, and the change announced on the site and blog.
 - **Agent instructions** moved to `AGENTS.md` in the root and in each
@@ -396,8 +463,10 @@ XP, badges and boards; sharing a habit would conflict with the privacy rule).
   API, in CI; `api/scripts/loadtest.py` and the numbers in
   `api/README.md#capacity-measured-2026-10-02` (about 40-45 req/s per
   process; production latency is mostly the India-Iowa round trip).
-- **Blog** at eighty-four posts, and `/changelog`, `/features` and
-  `/social` on `www` updated to match the app.
+  **Python-era numbers:** measured on the FastAPI process before the move to
+  Workers, and not re-measured since; they say nothing about the Worker.
+- **Blog** at eighty-four posts (ninety-six now), and `/changelog`,
+  `/features` and `/social` on `www` updated to match the app.
 - **Privacy and terms self-reviewed** (2 October), against the code and
   GDPR, at your request instead of a paid review. Added: who runs the
   service, the legal basis for each kind of data (explicit consent for
@@ -405,24 +474,44 @@ XP, badges and boards; sharing a habit would conflict with the privacy rule).
   storage and transfers, nutrition, eating-disorder and addiction
   disclaimers, Open Food Facts attribution, 30 days' notice before any
   shutdown. Corrected: backups are Neon's 6-hour restore history, not
-  14 days. `terms_version` bumped to `2026-10-02`, so every account accepts
-  the new wording once.
+  14 days (true then; now D1 Time Travel plus the nightly Neon copy).
+  `terms_version` bumped to `2026-10-02`, so every account accepts the new
+  wording once.
 
 ### Still open
 
-1. **Change the dev admin password:** `make set-password email=admin@pacestreak.com`.
+1. **Rotate the admin password, and train on a separate account.** The only
+   account is `admin@pacestreak.com`. Change its password in the app
+   (Settings › Security), or from the shell (needs the Worker's `PEPPER`,
+   which can't be read back):
+
+   ```bash
+   cd api
+   PEPPER=<base64> pnpm admin set-password admin@pacestreak.com > op.sql
+   pnpm wrangler d1 execute pacestreak --remote --file op.sql && rm op.sql
+   ```
+
 2. **Rotate every credential pasted into a chat session**: the Cloudflare
-   API token, the R2 access key and secret, the GHCR PAT. None is committed,
-   but all are in transcripts, which this project treats as compromised.
-3. **A bigger server** is optional now: the API is on FastAPI Cloud's free
-   plan (0.1 vCPU), which is the first thing to revisit if it feels slow.
-4. **An AI vendor** for coach features: deferred by the owner.
+   API token, the R2 access key and secret, the GHCR PAT, and anything else
+   that appeared in a transcript. None is committed, but this project treats
+   transcripts as compromised.
+3. **Fit the Free plan's 50 D1 queries per invocation everywhere**, or move
+   to Workers Paid. Challenge resolution and announcements were being fitted
+   on 30 November.
+4. **Email headroom:** 300 Brevo mails a day for everything. Onboard
+   `pacestreak.com` in Cloudflare Email Service (needs Workers Paid), or
+   accept the limit once the pending caps and sign-in reserve land.
+5. **Confirm the Python-era hosting is gone:** the FastAPI Cloud app, the
+   Upstash database and the GHCR `api` images. Unconfirmed as of 30 November.
+6. **An AI vendor** for coach features: deferred by you.
+7. `/privacy` and `/terms` were reviewed by an AI assistant, not a lawyer.
 
 ### Deliberately not done
 
 - The waitlist: skipped at your request.
-- Off-host backups: declined (2 October). Neon's 6-hour restore history is
-  the only backup, and `/privacy` says so. If this changes, update that line.
+- ~~Off-host backups: declined (2 October).~~ **Reversed on 19 October:** a
+  nightly copy of D1 into Neon Postgres (schema `d1_backup`), and `/privacy`
+  says so.
 - A governing-law clause in `/terms`: declined as unnecessary for a free
   FOSS project; consumer law where the user lives applies.
 - Volume, calorie or body leaderboards; third-party sync; analytics; pricing.
@@ -438,8 +527,8 @@ Kept here so the next session doesn't ask again, and doesn't treat a
 
 | # | Question | Options offered | Your answer | What it means now |
 | --- | --- | --- | --- | --- |
-| 1 | Where should the API (FastAPI + Postgres + Redis + worker) run in production? | **Small VPS (recommended)**: about €5 a month (e.g. Hetzner or DigitalOcean); a production compose stack with Caddy, backups and a deploy script. **Container platform**: Fly.io, Railway or Render; less ops, more cost, one more vendor. **Decide later**: build everything host-agnostic and leave deploy unwired. | **Decide later** | `api/compose.prod.yaml` runs on any Docker host behind any TLS proxy. Nothing is tied to a vendor. **Since decided (27 September): GCP e2-micro + Neon + Upstash, live.** |
-| 2 | Which email sender for verification and password-reset mail? | **Generic SMTP (recommended)**: harden the existing SMTP backend; works with Zoho, which already handles `hello@`, or any provider. **Cloudflare Email**: stays within the Cloudflare-only rule, but its sending API is newer, so it would need a new HTTP backend. **Decide later**: leave `console`; make SMTP production-ready but unconfigured. | **Decide later** | SMTP is hardened and provider-neutral; picking one is configuration only. Production refuses to start on `console`. **Since decided: Brevo, live.** |
+| 1 | Where should the API (FastAPI + Postgres + Redis + worker) run in production? | **Small VPS (recommended)**: about €5 a month (e.g. Hetzner or DigitalOcean); a production compose stack with Caddy, backups and a deploy script. **Container platform**: Fly.io, Railway or Render; less ops, more cost, one more vendor. **Decide later**: build everything host-agnostic and leave deploy unwired. | **Decide later** | `api/compose.prod.yaml` runs on any Docker host behind any TLS proxy. Nothing is tied to a vendor. **Since decided (27 September): GCP e2-micro + Neon + Upstash; then FastAPI Cloud (11 October); since 19 October, Cloudflare Workers + D1 on the Free plan (§4).** |
+| 2 | Which email sender for verification and password-reset mail? | **Generic SMTP (recommended)**: harden the existing SMTP backend; works with Zoho, which already handles `hello@`, or any provider. **Cloudflare Email**: stays within the Cloudflare-only rule, but its sending API is newer, so it would need a new HTTP backend. **Decide later**: leave `console`; make SMTP production-ready but unconfigured. | **Decide later** | SMTP is hardened and provider-neutral; picking one is configuration only. Production refuses to start on `console`. **Since decided: Brevo, live** (over its SMTP relay, from the Worker since 19 October). |
 | 3 | Build the real waitlist signup on www (Pages Function + KV)? It would be the first network request `web` ever makes. | **Skip it (recommended)**: keep `mailto:` until launch, when "Sign up" replaces it. **Build it**: Pages Function + KV, double opt-in, rate limited. | **Skip it** | Audit item 10 is closed as won't-do. `web` still makes no network requests. |
 | 4 | Most of the request already existed; the gap was body weight (one per day, no moments, no % change). How to proceed? | **Build weigh-ins + write research (recommended)**. **Research doc only first**. **Build everything proposed**. | **Build weigh-ins + write research** | §3d. The research list is waiting for you to choose. |
 | 5 | Should weight tracking stay outside gamification? | **Keep it private (recommended)**: reward logging, never the number. **Allow weight-goal badges**, still never public. | **Keep it private** | Standing rule reaffirmed: no weight-based XP, badges or goals rewards. |
@@ -455,7 +544,7 @@ Kept here so the next session doesn't ask again, and doesn't treat a
 | When | What you said | What was done |
 | --- | --- | --- |
 | Setting up locally | Asked how email verification ("OTP") works and how to log in | At the time, explained that verification was a single-use link, not an OTP. **Since changed (2026-09-27)**: verification, password reset and email change are now genuinely OTP - a 6-digit code, emailed and typed back, not a link. With `console` email it prints to the API log either way. |
-| Setting up locally | "Create an admin account with email admin@pacestreak.com" | Created, with a temporary password (not stored in git). Now also possible with `make create-admin`. |
+| Setting up locally | "Create an admin account with email `admin@pacestreak.com`" | Created, with a temporary password (not stored in git). Then also possible with `make create-admin`; since 19 October, `pnpm admin create-admin` in `api` prints the SQL to apply to D1. |
 | Setting up locally | "with port 8000 for backend api" / "my docker containers are running" | Standardised on the Docker API on :8000 and stopped a stray API on :8001. |
 | Setting up locally | Hit "password must be at least 16 characters" | Kept the 16-character minimum and used a longer password. |
 | Setting up locally | "That handle is reserved, I'm giving it pacestreak?" | Kept the reservation. Later solved properly with **official accounts**: an admin-only, audited grant that is the only path to `@pacestreak`. |
@@ -493,17 +582,33 @@ Kept here so the next session doesn't ask again, and doesn't treat a
 
 ## 6. Your checklist
 
-Nothing below needs code, only your accounts.
+Nothing below needs code, only your accounts. Checked against the live state
+on 30 November 2026.
 
-1. [ ] Change the dev admin password (`cd api && make set-password email=admin@pacestreak.com`).
-2. [ ] Rotate the Cloudflare token, R2 key and GHCR PAT; update FastAPI
-   Cloud's environment, the `WORKER_ENV_JSON` secret in `PaceStreak/api` and
-   any local `.env` that held them.
-2a. [ ] Update `web/src/pages/privacy.astro` (Google Cloud → FastAPI Cloud and
-   GitHub) and decide whether that is a material change that bumps
-   `terms_version` in `api/app/config.py`; see the open PR in `PaceStreak/web`.
-2b. [ ] Delete the three `google-mpf-*` GCP projects (needs an organisation
+1. [ ] Change the admin password: Settings › Security in the app, or
+   `cd api && PEPPER=<base64> pnpm admin set-password admin@pacestreak.com > op.sql`
+   then `pnpm wrangler d1 execute pacestreak --remote --file op.sql && rm op.sql`.
+   Then make a non-admin account for day-to-day training.
+2. [ ] Rotate the Cloudflare token, the R2 key and the GHCR PAT, and anything
+   else pasted into a chat. Update wherever each is set: Worker secrets
+   (`pnpm wrangler secret put NAME`, and again with `--env staging`), the
+   Actions secrets on `PaceStreak/api` (`CLOUDFLARE_API_TOKEN`,
+   `CLOUDFLARE_ACCOUNT_ID`, `NEON_DATABASE_URL`) and any local `.dev.vars`.
+3. [x] `/privacy` names only Cloudflare, Brevo and Neon, and `terms_version`
+   is `2026-10-20`. A future material edit bumps `SETTINGS.termsVersion` in
+   `api/src/env.ts`, which makes every account accept again.
+4. [ ] Confirm the FastAPI Cloud app `pacestreak-api`, the Upstash database
+   and the GHCR `api` images are deleted (`infra/OPERATING-GUIDE.md` §10).
+5. [ ] Delete the three `google-mpf-*` GCP projects (needs an organisation
    admin) and close the unused GCP billing account if you want no GCP at all.
-3. [x] The official `@pacestreak` account exists: `admin@pacestreak.com`.
-4. [ ] Delete the Neon branch `before-account-merge-2026-10-02` once you're
-   sure the merged account is right.
+6. [ ] Delete the Python-era Neon project, or at least the branch
+   `before-account-merge-2026-10-02`; the data is in
+   `~/pacestreak-backups/neon-python-2026-10-19.dump`. **Check first which
+   Neon project holds `d1_backup`**, and keep that one.
+7. [ ] Check that `admin@pacestreak.com` still holds the official
+   `@pacestreak` handle. It was granted in the Python era; the D1 account was
+   created fresh on 19 October. The only way to grant it is
+   `POST /v1/admin/users/{id}/official`.
+8. [ ] Review and push the `docs/audit-2026-11` branches in `infra`, `status`,
+   `.github` and this repository, then pin them here. `infra`'s
+   `.github/workflows/site.yml` changed, so push it over SSH.
