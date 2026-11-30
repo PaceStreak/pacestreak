@@ -11,8 +11,8 @@ a stated reason.
 **PaceStreak** is a habit and streak tracker: training, and anything else worth
 doing regularly (learning, health, mind, habits being broken). Keep each one
 weekly, watch the grid fill. Everything is live: the public site, the blog, the
-status page, and the product itself: `api` (TypeScript Hono on Cloudflare Workers + D1, ~265 routes, ~1,300 tests) at
-`api.pacestreak.com` and `app` (React 19 PWA, ~120 unit tests, Playwright e2e) at
+status page, and the product itself: `api` (TypeScript Hono on Cloudflare Workers + D1, ~274 operations, ~1,480 tests) at
+`api.pacestreak.com` and `app` (React 19 PWA, ~165 unit tests, Playwright e2e) at
 `app.pacestreak.com`. `HANDOFF.md` in this folder is the detailed history:
 every decision, the questions asked and answered, and what's left.
 
@@ -298,8 +298,9 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
    wired (`MAILER=brevo`, `BREVO_API_KEY`) but not selected. Free tier: **300
    mails a day**, shared by sign-in codes, resets, reminders, digests and
    error alerts; sending is best-effort, so a spent quota fails silently.
-   Pending in `api` (not live as of 2026-11-30): per-account and
-   per-recipient caps and a daily reserve for sign-in codes. Cloudflare Email
+   Since 2026-11-30 the API counts its sends (`MAIL_DAILY_LIMIT` 300,
+   `MAIL_DAILY_RESERVE` 60 held back for codes and security notices) and caps
+   code requests at 5 an hour per recipient and 10 a day per account. Cloudflare Email
    Service is wired too (`MAILER=cloudflare`) for when the domain is onboarded
    on Workers Paid.
 4. **Cloudflare Turnstile** guards signup, login, forgot-password,
@@ -307,17 +308,18 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
    closed with 503.
 5. **Backups:** D1 Time Travel (7 days on Free) plus a nightly copy into Neon
    Postgres schema `d1_backup` (`api/.github/workflows/backup.yml`, 23:30 IST),
-   read through D1's query API. Pending in `api`: the workflow re-enabling
-   itself each run (GitHub disables scheduled workflows in public repos after
-   60 quiet days) and a `GET /health/backup` freshness verdict.
+   read through D1's query API. The workflow re-enables itself each run
+   (GitHub disables scheduled workflows in public repos after 60 quiet days).
+   `GET /health/backup` reads a `backup_runs` record the workflow writes, but
+   the backup token is refused D1 writes, so it answers `never_ran` until the
+   owner gives that token D1 Edit; the record step only warns.
 6. **Monitoring:** Upptime in `status/.upptimerc.yml` (every host,
    `/health`, `/health/ready` and `/health/worker`, staging's `/health`, TLS;
-   readiness and staging were added on 2026-11-30, on the status repo's
-   `docs/audit-2026-11` branch until merged). The hourly `error_alerts` job
-   emails the admins new crash groups from the last day: crashes the app
-   reports to `POST /v1/client-errors`, and dead-lettered queue jobs. Pending
-   in `api`: unhandled 500s and failed cron jobs recorded there too; until
-   then a server error shows only in Workers Logs.
+   readiness and staging added on 2026-11-30). The hourly `error_alerts` job
+   emails the admins new error groups from the last day: unhandled 500s,
+   failed cron jobs, dead-lettered queue jobs, and crashes the app reports to
+   `POST /v1/client-errors` (client reports have their own cap, so they can't
+   crowd out server errors).
 7. **`/privacy` names every provider** (Cloudflare, Brevo, Neon). A material
    edit bumps `terms_version` in `api/src/env.ts` (`SETTINGS.termsVersion`),
    which makes every account accept again.
@@ -327,16 +329,22 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
 1. **The only account is `admin@pacestreak.com`**, and the owner trains on it.
    Rotate its password, and give day-to-day use its own non-admin account.
 2. **Rotate every credential ever pasted into a chat session.**
-3. **Fit the Free plan's 50 D1 queries per invocation everywhere**, or move to
-   Workers Paid.
+3. **CPU on the Free plan (10 ms).** Statements now fit everywhere (a busy-
+   database test holds every tick and message to 45), but parsing a queued
+   import file and PBKDF2 sign-in still overrun CPU. Watch Workers Logs for
+   `exceededCpu`; the fix is Workers Paid or faster readers, never fewer
+   PBKDF2 iterations.
 4. **Email headroom:** onboard `pacestreak.com` in Cloudflare Email Service, or
-   accept Brevo's 300 a day.
+   accept Brevo's 300 a day (now budgeted, 60 held back for codes).
 5. An AI vendor for the coach features is **deferred by the user**. Don't add
    one unasked.
 6. `/privacy` and `/terms` were reviewed by an AI assistant, not a lawyer.
 7. **Confirm the Python-era hosting is gone:** the FastAPI Cloud app, the
    Upstash database and the GHCR `api` images (`infra/OPERATING-GUIDE.md`
    §10). Unconfirmed as of 2026-11-30.
+8. **The backup token is read-only for D1**, so `/health/backup` answers
+   `never_ran`. Give it D1 Edit to turn the freshness check on, then add it
+   to `status/.upptimerc.yml`; or keep it read-only on purpose.
 
 **Declined by the owner, don't re-propose:** a governing-law clause in
 `/terms`.

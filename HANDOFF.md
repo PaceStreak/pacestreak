@@ -204,7 +204,7 @@ milestones, a 4-week consistency score, the app-icon badge, the rest timer and
 | Buddy streaks | Invite, accept, shared streak, side-by-side progress | Only with an accepted follow either way. A buddy sees progress and "paused", never sessions or reasons. Blocking ends it. Ending notifies nobody. |
 | Group streaks | Shared group streak, threshold 50-100% set by owner/admin | Same judgement for every viewer. |
 | Encouragement | 6 preset messages | No free text, so nothing to moderate. Only to people who follow you, buddies or group mates, once a day each. |
-| i18n | All signed-out screens and API errors through the catalog; `rich()` for sentences with links; guard test | The remaining ~900 in-app strings are migrated as screens are touched. There is no second language yet. |
+| i18n | All signed-out screens and API errors through the catalog; `rich()` for sentences with links; guard test | The remaining in-app strings (about 1,900 counted on 30 November) are migrated as screens are touched. There is no second language yet. |
 | Accessibility | Automated control-labelling pass; contrast measured for every text token on every surface in both themes | One unlabeled link fixed; three light-theme colours lifted to AA. |
 | Web | `/changelog`; features, security, privacy and terms updated | The changelog says plainly that nothing is live yet. |
 
@@ -384,13 +384,36 @@ The blog has ninety-six posts.
   CI); the docs site's weekly workflow re-enables itself; its dependencies
   were bumped past the open Dependabot alerts. `status` gained monitors for
   `/health/ready` and the staging Worker's `/health`, and a `SECURITY.md`.
-  All on branches `docs/audit-2026-11`, not yet pushed. **Pending in `api` at
-  the time, not live:** unhandled 500s and failed cron jobs recorded for the
-  `error_alerts` email; per-account and per-recipient mail caps plus a daily
-  reserve for sign-in codes; scheduled workflows re-enabling themselves
-  (GitHub disables them in public repositories after 60 days without
-  activity); a `GET /health/backup` freshness verdict; challenge resolution
-  and announcements fitted to the 50-query limit.
+  The same night the code audit's fixes shipped to every repo (deployed
+  2026-11-30/12-01, CI green everywhere):
+  - **api:** hono 4.13.23 and other bumps (Renovate, never installed,
+    replaced by Dependabot); announcements, challenge resolution (one queue
+    message per challenge), nutrition copy, habit reorder/backfill/import,
+    plan routines, report siblings, sync and record writes fitted to the
+    statement budget; nudge and digest slices sized for the costliest
+    snapshot (a pre-existing overrun the new busy-database test caught);
+    workout files over 256 KiB and account files over 256 KiB import through
+    the queue; a daily mail budget with a reserve for codes and
+    per-recipient/per-account caps; unhandled 500s and failed crons in the
+    error email; per-trigger `/health/worker`; hourly cached rarity and
+    global boards (`game_summary`, `board_ranks`; up to an hour old);
+    `/health/backup`; tests no longer read `.dev.vars`; docs rewritten for
+    the TypeScript stack. Migrations 0009-0011, additive only.
+  - **app:** offline body writes are no longer dropped on 401/403/429/5xx;
+    the flaky sync test fixed at its cause; the service worker keeps the old
+    cache if an update's precache fails; lime-as-text contrast fixed in the
+    light theme; UI for habit reorder, saved-food edit/delete, pause removal,
+    challenge preview and admin merge; queued imports followed to their
+    result; Settings and Search split out of the main bundle; local dev on
+    :8787; the e2e photo test fixed (CI was red since 21 October).
+  - **web/blog:** the Turnstile exception named instead of "no third
+    parties"; `/privacy` clarified (inbox 180 days, export attached only on
+    opt-in) with `terms_version` 2026-12-01, so every account accepts once;
+    blog update notes for the Workers move and re-publication; RSS without
+    trailing slashes; the blog's `style-src 'unsafe-inline'` removed.
+  - **GitHub:** secret scanning and push protection on in all eight repos,
+    CodeQL default setup in five, the 24 stale Python Dependabot alerts
+    dismissed, Dependabot configs everywhere.
 - **21 October: migrations before every deploy.** Workers Builds' deploy
   command became `pnpm wrangler d1 migrations apply pacestreak --remote &&
   pnpm wrangler deploy`; until then it was `npx wrangler deploy` and
@@ -495,16 +518,27 @@ no longer exists, and the commands and paths name the Python stack.
    API token, the R2 access key and secret, the GHCR PAT, and anything else
    that appeared in a transcript. None is committed, but this project treats
    transcripts as compromised.
-3. **Fit the Free plan's 50 D1 queries per invocation everywhere**, or move
-   to Workers Paid. Challenge resolution and announcements were being fitted
-   on 30 November.
-4. **Email headroom:** 300 Brevo mails a day for everything. Onboard
-   `pacestreak.com` in Cloudflare Email Service (needs Workers Paid), or
-   accept the limit once the pending caps and sign-in reserve land.
+3. **CPU on the Free plan (10 ms).** Every handler, tick and queue message
+   now fits the statement budget, but two things still overrun CPU:
+   parsing a queued import file (about 100 ms per MiB for GPX/FIT, more for
+   CSV; habit import parses in the request for its preview) and PBKDF2
+   sign-in (about 23 ms locally; never measured on staging). Check Workers
+   Logs for `exceededCpu`; the remedy is Workers Paid or faster readers,
+   never fewer iterations.
+4. **Email headroom:** 300 Brevo mails a day, now budgeted (60 held back
+   for codes). Onboard `pacestreak.com` in Cloudflare Email Service (needs
+   Workers Paid) for more.
 5. **Confirm the Python-era hosting is gone:** the FastAPI Cloud app, the
    Upstash database and the GHCR `api` images. Unconfirmed as of 30 November.
 6. **An AI vendor** for coach features: deferred by you.
 7. `/privacy` and `/terms` were reviewed by an AI assistant, not a lawyer.
+8. **The backup token is read-only for D1** (code 7500). The copy works;
+   only the `backup_runs` record for `/health/backup` is skipped. To turn
+   the freshness check on, give `CLOUDFLARE_API_TOKEN` on `PaceStreak/api`
+   D1 Edit, then add `/health/backup` to `status/.upptimerc.yml`. Keeping it
+   read-only is also a fair choice (least privilege).
+9. **Dependabot's first pull requests** (major bumps of GitHub Actions in
+   `app`, and whatever the other repos open) need a look.
 
 ### Deliberately not done
 
