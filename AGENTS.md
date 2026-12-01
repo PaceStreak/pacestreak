@@ -11,8 +11,8 @@ a stated reason.
 **PaceStreak** is a habit and streak tracker: training, and anything else worth
 doing regularly (learning, health, mind, habits being broken). Keep each one
 weekly, watch the grid fill. Everything is live: the public site, the blog, the
-status page, and the product itself: `api` (TypeScript Hono on Cloudflare Workers + D1, ~274 operations, ~1,480 tests) at
-`api.pacestreak.com` and `app` (React 19 PWA, ~165 unit tests, Playwright e2e) at
+status page, and the product itself: `api` (TypeScript Hono on Cloudflare Workers + D1, ~274 operations, ~1,490 tests) at
+`api.pacestreak.com` and `app` (React 19 PWA, ~295 unit tests, Playwright e2e) at
 `app.pacestreak.com`. `HANDOFF.md` in this folder is the detailed history:
 every decision, the questions asked and answered, and what's left.
 
@@ -329,11 +329,14 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
 1. **The only account is `admin@pacestreak.com`**, and the owner trains on it.
    Rotate its password, and give day-to-day use its own non-admin account.
 2. **Rotate every credential ever pasted into a chat session.**
-3. **CPU on the Free plan (10 ms).** Statements now fit everywhere (a busy-
-   database test holds every tick and message to 45), but parsing a queued
-   import file and PBKDF2 sign-in still overrun CPU. Watch Workers Logs for
-   `exceededCpu`; the fix is Workers Paid or faster readers, never fewer
-   PBKDF2 iterations.
+3. **CPU on the Free plan (10 ms).** Statements fit everywhere (a busy-
+   database test holds every tick and message to 45). The import readers
+   were rewritten on 2026-12-01 (3-8x less CPU: a one-hour GPX or a FIT
+   now parses in 2-8 ms), but a queued GPX/FIT over ~450 KiB, a zoned CSV
+   over ~200 KiB, a habit preview over ~200 KiB and PBKDF2 sign-in (~23 ms)
+   still overrun. Watch Workers Logs for `exceededCpu`; the fix is Workers
+   Paid, never fewer PBKDF2 iterations. Bench: `BENCH=1 pnpm vitest run
+   test/bench/readers.bench.ts` in `api`.
 4. **Email headroom:** onboard `pacestreak.com` in Cloudflare Email Service, or
    accept Brevo's 300 a day (now budgeted, 60 held back for codes).
 5. An AI vendor for the coach features is **deferred by the user**. Don't add

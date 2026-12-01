@@ -204,7 +204,7 @@ milestones, a 4-week consistency score, the app-icon badge, the rest timer and
 | Buddy streaks | Invite, accept, shared streak, side-by-side progress | Only with an accepted follow either way. A buddy sees progress and "paused", never sessions or reasons. Blocking ends it. Ending notifies nobody. |
 | Group streaks | Shared group streak, threshold 50-100% set by owner/admin | Same judgement for every viewer. |
 | Encouragement | 6 preset messages | No free text, so nothing to moderate. Only to people who follow you, buddies or group mates, once a day each. |
-| i18n | All signed-out screens and API errors through the catalog; `rich()` for sentences with links; guard test | The remaining in-app strings (about 1,900 counted on 30 November) are migrated as screens are touched. There is no second language yet. |
+| i18n | Every screen's text through the catalog (`app/src/locales/en/`, one file per area, about 3,000 messages); plural messages; `rich()` for sentences with links; weekday names from `Intl` | Done 1 December. The guard test fails the build on hard-coded text in any `.tsx`, and a second test keeps screens shown before the catalog loads on `core` keys. Only `core` ships in the first download; the rest loads alongside the session. There is no second language yet: adding one is a data change. |
 | Accessibility | Automated control-labelling pass; contrast measured for every text token on every surface in both themes | One unlabeled link fixed; three light-theme colours lifted to AA. |
 | Web | `/changelog`; features, security, privacy and terms updated | The changelog says plainly that nothing is live yet. |
 
@@ -357,7 +357,7 @@ XP, badges and boards; sharing a habit would conflict with the privacy rule).
 
 ## 4. What's left
 
-### Production today (checked 30 November 2026)
+### Production today (checked 1 December 2026)
 
 | Piece | What runs | Notes |
 | --- | --- | --- |
@@ -368,13 +368,42 @@ XP, badges and boards; sharing a habit would conflict with the privacy rule).
 | Mail | Brevo SMTP relay (`MAILER=smtp`) | 300 mails a day on the free plan, shared by everything; sending is best-effort, so a spent quota fails silently. |
 | Bot check | Cloudflare Turnstile | Siteverify is retried once, then fails closed with 503. |
 | Backups | D1 Time Travel, 7 days; nightly copy into Neon schema `d1_backup` | `api/.github/workflows/backup.yml`, 23:30 IST, reading D1 through its query API. Python-era data: `~/pacestreak-backups/neon-python-2026-10-19.dump`. |
-| Monitoring | Upptime (`status/.upptimerc.yml`); the hourly `error_alerts` email | The email reports new crash groups: crashes the app reports, and dead-lettered queue jobs. |
+| Monitoring | Upptime (`status/.upptimerc.yml`); the hourly `error_alerts` email | The email reports new error groups from the last day: unhandled 500s, failed cron jobs, dead-lettered queue jobs, and crashes the app reports. |
 | Docs | `docs.pacestreak.com`, Pages project `pacestreak-docs` | Built from `infra`'s Markdown; Git-connected since 21 October. |
-| Legal | `/privacy` names Cloudflare, Brevo and Neon | `terms_version` is `2026-10-20`, in `api/src/env.ts` (`SETTINGS.termsVersion`). |
+| Legal | `/privacy` names Cloudflare, Brevo and Neon | `terms_version` is `2026-12-01`, in `api/src/env.ts` (`SETTINGS.termsVersion`). |
 
 The blog has ninety-six posts.
 
 ### Dated record since 2 October (newest first)
+
+- **1 December: the rest of the audit's gaps.**
+  - Sign-out now waits for a sync push in flight and halts sync until the
+    next sign-in. Before, a push or pull finishing after the wipe could
+    write one person's sessions into the next person's store. The same
+    race had made the offline sign-out e2e test fail about one run in
+    three, so it waits for the login page now.
+  - A workout write that lost an optimistic-concurrency race retried
+    inside the same request. One retry spends 63 D1 statements, over the
+    Free plan's 50, so the request failed with a 500. It retries now only
+    while another attempt fits the budget (`mayRetry`); otherwise it
+    answers 409 and the app sends again in 15 s.
+  - Every screen's text moved into the i18n catalog: about 3,000 messages
+    in `app/src/locales/en/`, one file per area. The guard covers every
+    `.tsx` file. Weekday names come from `Intl`. Only `core` ships in the
+    first download (212 KiB of JavaScript, 214 before), and the rest loads
+    alongside the session.
+  - The import readers were rewritten with byte-identical results (pinned
+    on 1,600 edge cases and compared on 45,000 generated inputs). They use
+    3-8x less CPU; see "Still open" item 3.
+  - Smaller fixes:
+    - the gitleaks image is pinned by digest;
+    - the monthly-recap contract test no longer fails in the first week of
+      a month;
+    - a paused week's tooltip no longer says "undefined";
+    - "1 recovery codes left" and "1 days a week" are fixed;
+    - `CHANGES-FROM-PYTHON.md` records the hourly-cached boards and the
+      bounded retry.
+  - Dependabot PRs: all the green ones were merged.
 
 - **30 November: documentation audit.** Every Markdown file in the root,
   `infra`, `status` and `.github` was checked against the code and the live
@@ -519,12 +548,14 @@ no longer exists, and the commands and paths name the Python stack.
    that appeared in a transcript. None is committed, but this project treats
    transcripts as compromised.
 3. **CPU on the Free plan (10 ms).** Every handler, tick and queue message
-   now fits the statement budget, but two things still overrun CPU:
-   parsing a queued import file (about 100 ms per MiB for GPX/FIT, more for
-   CSV; habit import parses in the request for its preview) and PBKDF2
-   sign-in (about 23 ms locally; never measured on staging). Check Workers
-   Logs for `exceededCpu`; the remedy is Workers Paid or faster readers,
-   never fewer iterations.
+   fits the statement budget. The import readers were rewritten on
+   1 December and use 3-8x less CPU (GPX and FIT about 20 ms per MiB, CSV
+   24-50, habit files 30-58; local workerd): a one-hour run's GPX or a FIT
+   file now parses in 2-8 ms. Still over 10 ms: a queued GPX/FIT over about
+   450 KiB, a CSV with naive times in a zone over about 200 KiB, a habit
+   preview over about 200 KiB, and PBKDF2 sign-in (about 23 ms locally;
+   never measured on staging). Check Workers Logs for `exceededCpu`; the
+   remedy is Workers Paid, never fewer iterations.
 4. **Email headroom:** 300 Brevo mails a day, now budgeted (60 held back
    for codes). Onboard `pacestreak.com` in Cloudflare Email Service (needs
    Workers Paid) for more.
@@ -537,8 +568,11 @@ no longer exists, and the commands and paths name the Python stack.
    the freshness check on, give `CLOUDFLARE_API_TOKEN` on `PaceStreak/api`
    D1 Edit, then add `/health/backup` to `status/.upptimerc.yml`. Keeping it
    read-only is also a fair choice (least privilege).
-9. **Dependabot's first pull requests** (major bumps of GitHub Actions in
-   `app`, and whatever the other repos open) need a look.
+9. ~~Dependabot's first pull requests.~~ Done 1 December: every green one
+   merged (`app` #2-#5 after the e2e flake was fixed, `web` #2, `infra` #2
+   and #3); `infra` #4 (TypeScript 7) closed because `@astrojs/check` peers
+   on TypeScript 5 or 6, and Dependabot now skips TypeScript majors there
+   as in `blog`.
 
 ### Deliberately not done
 
@@ -629,7 +663,7 @@ on 30 November 2026.
    Actions secrets on `PaceStreak/api` (`CLOUDFLARE_API_TOKEN`,
    `CLOUDFLARE_ACCOUNT_ID`, `NEON_DATABASE_URL`) and any local `.dev.vars`.
 3. [x] `/privacy` names only Cloudflare, Brevo and Neon, and `terms_version`
-   is `2026-10-20`. A future material edit bumps `SETTINGS.termsVersion` in
+   is `2026-12-01`. A future material edit bumps `SETTINGS.termsVersion` in
    `api/src/env.ts`, which makes every account accept again.
 4. [ ] Confirm the FastAPI Cloud app `pacestreak-api`, the Upstash database
    and the GHCR `api` images are deleted (`infra/OPERATING-GUIDE.md` §10).
