@@ -73,7 +73,7 @@ docs.pacestreak.com   infra  (live)      Cloudflare Pages (pacestreak-docs), Git
 
 Full detail in `infra/TOPOLOGY.md`, `infra/RUNBOOK.md`, `infra/DECISIONS.md`.
 **Read the runbook before debugging anything infrastructural** — it documents
-nineteen failure modes, plus how to restore the database. Most actually
+twenty-one failure modes, plus how to restore the database. Most actually
 happened here; the five newest (Brevo's daily quota, Turnstile siteverify, the
 daily request cap, the Neon backup, the docs site's CI) were written down on
 2026-11-30 before they could.
@@ -348,6 +348,12 @@ cd app && npm run dev         # :5173; set PUBLIC_API_BASE_URL to the API's port
 8. **The backup token is read-only for D1**, so `/health/backup` answers
    `never_ran`. Give it D1 Edit to turn the freshness check on, then add it
    to `status/.upptimerc.yml`; or keep it read-only on purpose.
+9. **Browser Cache TTL** on the zone is 4 hours, which overrides `/sw.js`'s
+   `no-cache` on app. Set it to "Respect Existing Headers" (dashboard);
+   `infra/RUNBOOK.md` has the check.
+10. **`/terms` says "no paid plans" and "free of charge"**, and `/privacy`
+    says "a free project": accurate today, the nearest thing to pricing
+    language. Keep, or reword (a `terms_version` bump).
 
 **Declined by the owner, don't re-propose:** a governing-law clause in
 `/terms`.

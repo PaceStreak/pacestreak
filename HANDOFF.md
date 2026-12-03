@@ -463,6 +463,27 @@ The blog has ninety-six posts.
     existing client groups alert once more as new.
   - **Lesson:** eight fixers running test suites at once ran this 9 GB
     machine out of memory (exit 137). Run at most two at a time.
+  - **Verified live, 3 December, evening:** every component is on its new
+    commit (api f477dd2, app 4c6fb56, web 2612415, blog 32699f3, docs
+    685dfe6) with CI green. Both e2e modes pass locally and in the app's
+    CI. Each changed API behaviour was exercised on staging. Production
+    logs over a quarter hour show no exceptions, 5xx or non-ok outcomes.
+    Found along the way, all for the owner:
+    - **Browser Cache TTL:** the zone's 4-hour setting turns `/sw.js`'s
+      `no-cache` into `max-age=14400` on app (also robots.txt and icons).
+      The fix is in the dashboard (`infra/RUNBOOK.md`, "A file's
+      Cache-Control isn't what `_headers` says").
+    - **Hourly cron CPU:** the hourly cron tick (stats, challenges,
+      error_alerts) used 46 ms of CPU and the 5-minute tick 34 ms. Both
+      finished ok; Free's 10 ms isn't enforced on them yet. If they start
+      failing with `exceededCpu`, these are the first.
+    - **Legal wording:** `/privacy` says "a free project" and `/terms`
+      says "no paid plans" and "provided free of charge". These describe
+      today, not a price, but they are the closest thing to pricing on
+      the site. Changing `/terms` bumps `terms_version`.
+  - **Local e2e:** a "Verification is temporarily unavailable" failure is
+    siteverify timing out twice (4 s each) from this home connection,
+    not a code fault; re-run the test.
 
 - **1 December, afternoon: bug hunt, rounds 1 and 2.** Two production
   error reports started it.
