@@ -376,6 +376,137 @@ The blog has ninety-six posts.
 
 ### Dated record since 2 October (newest first)
 
+- **2–3 December: bug hunt, rounds 3 and 4.** Each round sent finders
+  over eight areas (API auth, training, social; app data, daily screens,
+  other screens; sites and ops; the API–app contract). Every finding had
+  to survive three skeptics, and every fix was proven by a test that
+  failed first and reviewed before it was merged.
+  - **Round 3 (2 December):**
+    - **Fuzzer:** an OpenAPI-driven fuzzer now covers all 274 operations.
+    - **Calendar edge cases:**
+      - cancelling a wager for a far-off week answered 500;
+      - a race date near the end of the calendar answered 500;
+      - plans and wagers lost their week after a change of week start;
+      - the deletion day was named in UTC;
+      - a reminder was skipped on the day a spring-forward removes the
+        chosen hour;
+      - a client's last-write-wins stamp wasn't capped near the server
+        clock.
+    - **Imports:** habit imports write at most 5,000 days, from the last
+      ten years.
+    - **Queue logging:** each queue message logs its time and D1
+      statements.
+    - **App:**
+      - screens now move to the new day at midnight;
+      - a streak milestone read "'undefined'";
+      - a double tap copied a routine starting point twice;
+      - a success whose body arrived cut off was treated as success;
+      - the page widened at 320 px with long names or the largest text.
+    - **Sites:** HSTS on every site, and robots.txt `Disallow: /*` so
+      Cloudflare's managed Allow can't win.
+  - **Round 4 (3 December): 74 fixes, among them:**
+    - **Auth and abuse:**
+      - forgot-password could use up an address's sign-in codes for the
+        day; sign-in codes now have their own daily cap;
+      - the anonymous calendar feed wrote a counter row for every made-up
+        token and had no per-IP limit;
+      - a crafted crash report could claim a server error's group and
+        silence its alert;
+      - the Turnstile retry failed after the first attempt had redeemed
+        the token (it now sends an `idempotency_key`);
+      - an admin merge could lose the source profile mid-merge.
+    - **D1 row budget:**
+      - habit imports are capped at 5,000 days an account a day, and
+        workout file imports at 20,000 rows a day; the rest waits for
+        another day and the reply says so;
+      - the hourly summary rebuild writes only what changed;
+      - PaceStreak's own habit export now imports back as written.
+    - **Sync:**
+      - a write could go out past an older one queued for the same path;
+      - a stale delete dropped a live session;
+      - a refused session lost its mark after a pull;
+      - a batch over the body limit was resent whole forever;
+      - a hidden tab pulled every 90 seconds;
+      - sign-out hung on a device whose IndexedDB won't open;
+      - a body-queue flush could outlive sign-out;
+      - the 30-day backdate limit refused plain edits;
+      - an outbox replay now gets its outcome back.
+    - **Screens:**
+      - the focus timer could add minutes twice;
+      - a share into the journal replaced the day's mood and note;
+      - ticks on a list kept from before midnight;
+      - a note from the "crossed off" toast un-ticked the day;
+      - last year's journal days were locked in January and February;
+      - a malformed `?week=` crashed the recap;
+      - notification switches flipped quickly lost one;
+      - body measures couldn't be saved offline on a cold start;
+      - the routine editor overwrote edits on refresh;
+      - plan renames stopped repeating;
+      - failed leaves, deletes, unblocks and test pushes said nothing.
+    - **Contract:**
+      - the error envelope gains an optional `code`
+        (`unknown_credential`, `backup_off`), so the app forgets a
+        passkey and turns photo backup off only when the API means it;
+      - level-up notes link to the XP page;
+      - the inbox marks read only the notes it shows.
+    - **Sites and ops:**
+      - the nightly Neon copy survives NUL bytes, BLOB columns and a
+        network error while stamping;
+      - the blog's search searches what's in the box once its index
+        loads;
+      - the docs' API pages send `no-transform`;
+      - web CI builds on Pages' Node version.
+  - **Bundle budget:** raised from 400 to 420 KiB gzipped. Round 4 took
+    the bundle to 400.4. The next breach should move the catalogs out of
+    the bundle (`api/docs/rewrite/DESIGN.md`).
+  - **Crash groups:** client crash fingerprints changed format, so
+    existing client groups alert once more as new.
+  - **Lesson:** eight fixers running test suites at once ran this 9 GB
+    machine out of memory (exit 137). Run at most two at a time.
+
+- **1 December, afternoon: bug hunt, rounds 1 and 2.** Two production
+  error reports started it.
+  - **Turnstile:** "Turnstile failed to load" left the sign-in form stuck
+    with no message. It now explains the problem and retries.
+  - **Stale chunks:** "Failed to fetch dynamically imported module" after a
+    deploy showed "Something broke". The page now reloads once into the new
+    build.
+  - **Reviews:** reviewers then went over every area, each bug proven by a
+    test that failed first. About 80 fixes reached production, among them:
+    - **Privacy and security:**
+      - one person's unsent writes or push reminders reaching the next
+        person to sign in on a device;
+      - two tabs refreshing at once revoking the session;
+      - an admin merge carrying over trusted devices;
+      - `change-password` and sign-in codes with no cap, which could empty
+        the mail budget;
+      - IPv6 dodging the per-IP limits;
+      - crash reports stored unscrubbed;
+      - deactivated or blocked people still visible in places;
+      - TOTP challenges with no cap on wrong codes.
+    - **Sync and data:**
+      - one out-of-range session blocking a device's sync for good;
+      - edits rounding durations, distances and set weights;
+      - a retried delete applied twice;
+      - gear and gym deletions never reaching other devices;
+      - imports whose rebuild could be lost;
+      - parsed import files outliving the account;
+      - merged sessions missing from the change feed.
+    - **Screens:**
+      - "yesterday" filed on the wrong day across zones;
+      - ticks after midnight landing on yesterday;
+      - failed saves and deletes that said nothing;
+      - screens that loaded forever when on-device storage is refused;
+      - focus lost after a sheet closed.
+    - **Sites:**
+      - blog dates a day off outside UTC;
+      - a "free" pricing claim;
+      - a false "photos are never uploaded" line;
+      - `_headers` joining two Cache-Control values.
+  - **Tests:** new e2e specs cover a blocked Turnstile, a lost chunk and
+    missing on-device storage. Migration 0012 (push subscriptions per
+    session) is live.
+
 - **1 December: the rest of the audit's gaps.**
   - Sign-out now waits for a sync push in flight and halts sync until the
     next sign-in. Before, a push or pull finishing after the wipe could
